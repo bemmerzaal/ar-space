@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Aftellen: raketten lanceren in augmented reality, geluid via elevenlabs.io</title>
+    <meta name="description" content="Lanceer Starship, Falcon 9, de Saturn V en andere beroemde raketten vanaf je eigen tafel, en volg ze tot in de ruimte. Zonder app." />
+    <meta name="theme-color" content="#f6f7f7" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <style>
+      /* Staat hier en niet in style.css, zodat het laadscherm er meteen is */
+      html { background: #15181c; }
+      .loader { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-rows: 1fr auto; background: #f6f7f7; color: #15181c; font: 400 16px/1.4 B612, system-ui, sans-serif; transition: opacity 180ms, visibility 180ms; }
+      .loader .count { display: grid; place-content: center; font-weight: 700; font-size: min(56vmin, 46vh); line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+      .loader .roll { position: absolute; left: 0; top: 0; bottom: 0; width: 12vmin; max-width: 72px; display: grid; grid-template: repeat(5, 1fr) / 1fr 1fr; }
+      .loader .roll i { background: #d9dcde; transition: background-color 180ms; }
+      .loader .roll i.on { background: #15181c; }
+      .loader p { margin: 0; padding: 0 24px calc(32px + env(safe-area-inset-bottom)); text-align: center; }
+      .loader b { display: block; font-size: 1.25rem; }
+      .loader span { display: block; min-height: 1.4em; }
+      .loader button { min-height: 48px; margin-top: 16px; padding: 0 24px; border: 0; border-radius: 2px; background: #15181c; color: #f6f7f7; font: inherit; font-weight: 700; }
+      .loader[data-leaving], .loader[data-state='off'] { opacity: 0; visibility: hidden; pointer-events: none; }
+    </style>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body data-mode="home" data-phase="klaar">
+    <div id="loader" class="loader" data-state="full" role="status">
+      <div class="roll" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="count" aria-hidden="true"><strong>10</strong></div>
+      <p><b>Aftellen</b><span>App ophalen</span><button type="button" hidden onclick="location.reload()">Probeer opnieuw</button></p>
+    </div>
+    <script>
+      // Komt de app zelf niet binnen, zeg dat dan in plaats van eindeloos te laden
+      window.bootFailed = function () {
+        var l = document.getElementById('loader')
+        if (l.dataset.state !== 'full') return
+        l.querySelector('span').textContent = 'Laden lukt niet. Controleer je verbinding.'
+        l.querySelector('button').hidden = false
+      }
+      addEventListener('error', function (e) { if (!window.started && (e.message || e.target.tagName === 'SCRIPT')) window.bootFailed() }, true)
+    </script>
+    <canvas id="view" aria-label="3D-weergave van de gekozen raket. Sleep om te draaien."></canvas>
+
+    <header class="brand">
+      <h1>Aftellen</h1>
+    </header>
+
+    <p id="hint" class="hint" role="status" hidden></p>
+    <p class="clean-tip" role="status">Tik op het beeld om de knoppen terug te halen.</p>
+
+    <div id="arrow" class="arrow" hidden aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M4 20h28M20 8l12 12-12 12" /></svg></div>
+
+    <div class="tools" id="tools">
+      <button id="sound" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" /><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" /></svg><span>Geluid</span></button>
+      <button id="pause" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M8.5 6v12M15.5 6v12" /><path class="play" d="M8 5.5v13L18.5 12z" /></svg><span>Pauzeer</span></button>
+      <button id="clean" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM5 19L19 5" /></svg><span>Verberg alle knoppen</span></button>
+      <button id="life" type="button" aria-pressed="false" class="ar-only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 20h5v-5M4 4l7 7M20 20l-7-7" /></svg><span>Ware grootte</span></button>
+      <button id="again" type="button" class="ar-only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 12h.01" /></svg><span>Opnieuw plaatsen</span></button>
+      <button id="close" type="button" class="ar-only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg><span>Stop AR</span></button>
+    </div>
+
+    <main class="panel">
+      <dl id="meter" class="meter" hidden>
+        <div><dt>Tijd</dt><dd id="m-t">T−10</dd></div>
+        <div><dt>Hoogte</dt><dd id="m-h">0 m</dd></div>
+        <div><dt>Snelheid</dt><dd id="m-v">0 km/u</dd></div>
+      </dl>
+      <label id="sizer" class="sizer" hidden>
+        <span>Grootte</span>
+        <input id="size" type="range" min="-100" max="100" step="1" value="0" />
+        <output id="percent" for="size">100%</output>
+      </label>
+      <nav id="rockets" class="rockets" aria-label="Kies een raket"></nav>
+      <div class="about">
+        <p id="facts" class="facts"></p>
+        <p id="blurb" class="blurb"></p>
+      </div>
+      <div class="go">
+        <button id="launch" type="button" class="primary">Lanceer</button>
+        <button id="start" type="button" class="second">Bekijk in AR</button>
+      </div>
+      <div id="handoff" class="handoff" hidden>
+        <canvas id="qr" width="264" height="264" aria-label="QR-code naar deze pagina"></canvas>
+        <p>In AR lanceer je hem vanaf je eigen tafel. Scan de code met je telefoon, of <a href="./poster.pdf" target="_blank" rel="noopener">print de poster</a>.</p>
+      </div>
+      <p class="credit"><a class="print" href="./poster.pdf" target="_blank" rel="noopener">Print de poster</a> AR-motor: <a href="./xr/LICENSE" target="_blank" rel="noopener">© 2026 Niantic Spatial, Inc.</a>, geleverd zonder garantie. Geluid: <a href="https://elevenlabs.io" target="_blank" rel="noopener">elevenlabs.io</a></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
